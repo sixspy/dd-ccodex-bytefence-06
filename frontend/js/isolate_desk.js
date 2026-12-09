@@ -15,13 +15,17 @@ export const IsolateDesk = {
       <ul class="reason-board" v-if="board && board.by_reason">
         <li v-for="item in board.by_reason" :key="item.reason">
           {{ item.label }} × {{ item.count }}
+          <span class="num reason-raw">（{{ item.reason }}）</span>
         </li>
       </ul>
       <table class="registry-table">
         <thead><tr><th>原因</th><th>会话</th><th>字节</th><th>预览</th><th>时间</th></tr></thead>
         <tbody>
           <tr v-for="d in drafts" :key="d.id">
-            <td>{{ d.reason_label || d.reason }}</td>
+            <td>
+              {{ d.reason_label || d.reason }}
+              <span v-if="d.reason_label && d.reason_label !== d.reason" class="num reason-raw">（{{ d.reason }}）</span>
+            </td>
             <td class="num">{{ d.session_code }}</td>
             <td>{{ bytesText(d.byte_len) }}</td>
             <td class="num">{{ hexPreview(d.hex_preview, 40) }}</td>

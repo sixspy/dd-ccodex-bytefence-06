@@ -15,6 +15,7 @@ SAMPLE_KIND_LABEL = {
     "stress": "压测夹具",
     "nested": "深嵌套树",
     "deflate": "内层压缩",
+    "endian": "大小端陷阱",
 }
 
 REJECT_REASON_LABEL = {
@@ -28,6 +29,7 @@ REJECT_REASON_LABEL = {
     "标签或长度截断": "流在 tag 或 len 半包处断开",
     "找不到 BF02 魔数": "缓冲内无法定位帧头",
     "载荷非合法 JSON": "0x0001 载荷不是 JSON",
+    "大小端长度误读": "长度域被按反端序读取，小端候选帧禁入确认窗与正式册",
 }
 
 

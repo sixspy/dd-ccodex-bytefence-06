@@ -109,8 +109,13 @@ def append_chunk(conn, session_code: str, stream_id: str, chunk: bytes) -> dict:
 def preview_bytes(conn, session_code: str, raw: bytes) -> dict:
     require_session(conn, session_code)
     from backend.bytefence.codec.frame import preview_tree
+    from backend.bytefence.codec.endian_len_trap import assess_endian_trap, guard_brief
 
-    return preview_tree(raw)
+    tree = preview_tree(raw)
+    # 切口 6：预览只渲染规范大端树；若样本是端序陷阱，附拦截摘要，
+    # 绝不让小端误读长度被画成合法完整帧。
+    tree["endian_guard"] = guard_brief(assess_endian_trap(raw))
+    return tree
 
 
 def one_shot_ingest(conn, session_code: str, raw: bytes) -> dict:

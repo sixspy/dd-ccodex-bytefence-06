@@ -47,5 +47,12 @@
     "kind": "stress",
     "note": "0x0004 + 0x0005 组合",
     "hex_preview": ""
+  },
+  {
+    "sample_code": "SMP-ENDIAN-LEN-06",
+    "title": "大小端长度误读陷阱",
+    "kind": "endian",
+    "note": "同一长度字节 00010000：BE=65536 得正确帧 REC-ENDIAN-06，LE=256 错位拼出诱饵 REC-ENDIAN-LE-06；误读禁并入确认窗",
+    "hex_preview": ""
   }
 ]

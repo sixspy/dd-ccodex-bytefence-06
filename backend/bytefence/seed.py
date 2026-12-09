@@ -17,6 +17,8 @@ from backend.bytefence.codec.frame import (
     encode_with_dict_entry,
     pack_tlv,
 )
+from backend.bytefence.codec.endian_len_trap import SAMPLE_CODE as ENDIAN_SAMPLE_CODE
+from backend.bytefence.codec.endian_len_trap import build_endian_trap_sample
 from backend.bytefence.perf.snapshot import capture_snapshot
 
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
@@ -60,7 +62,37 @@ def _build_sample_hex(sample_code: str) -> str:
             b"dict-bytes",
             {"record_id": "REC-DICT-01", "title": "字典引用样例", "body": "0x0005 指向 0x0004"},
         ).hex()
+    if sample_code == ENDIAN_SAMPLE_CODE:
+        # 切口 6：同一长度字节 BE/LE 双读的端序陷阱固定样本（约 64KB 重叠构造）。
+        return build_endian_trap_sample().hex()
     return ""
+
+
+def ensure_cut6_sample(conn) -> None:
+    """老库升级兜底：users 已存在时 bootstrap 会跳过全量 seed，
+
+    但切口 6 的固定复现样本 SMP-ENDIAN-LEN-06 必须始终在样本目录中。
+    """
+    row = conn.execute(
+        "SELECT id FROM sample_catalog WHERE sample_code = ?",
+        (ENDIAN_SAMPLE_CODE,),
+    ).fetchone()
+    if row is not None:
+        return
+    conn.execute(
+        """
+        INSERT INTO sample_catalog (sample_code, title, kind, note, hex_preview)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (
+            ENDIAN_SAMPLE_CODE,
+            "大小端长度误读陷阱",
+            "endian",
+            "同一长度字节 00010000：BE=65536 得正确帧 REC-ENDIAN-06，"
+            "LE=256 错位拼出诱饵 REC-ENDIAN-LE-06；误读禁并入确认窗",
+            build_endian_trap_sample().hex(),
+        ),
+    )
 
 
 def seed_all(conn) -> None:
@@ -109,7 +141,9 @@ def seed_all(conn) -> None:
                 sample["title"],
                 sample["kind"],
                 sample.get("note", ""),
-                hex_preview[:240],
+                # 存完整 hex：前端“载入样本”要把完整正文填入投喂台；
+                # 列表里的截断展示由前端 hexPreview() 负责。
+                hex_preview,
             ),
         )
 

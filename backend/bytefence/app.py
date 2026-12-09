@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from backend.bytefence.db import connect, init_schema
 from backend.bytefence.routes_cuts import router as cut_router
 from backend.bytefence.routes_read import router as read_router
-from backend.bytefence.seed import seed_all
+from backend.bytefence.seed import ensure_cut6_sample, seed_all
 
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
 
@@ -21,6 +21,8 @@ def bootstrap() -> None:
         count = conn.execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"]
         if int(count) == 0:
             seed_all(conn)
+        # 无论新库冷灌还是老库升级，切口 6 样本与新表都必须就绪。
+        ensure_cut6_sample(conn)
         conn.commit()
     except Exception:
         conn.rollback()

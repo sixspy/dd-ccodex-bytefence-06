@@ -31,7 +31,7 @@ class IngestIn(BaseModel):
 
 
 class PreviewIn(BaseModel):
-    session_code: str
+    session_code: str = ""
     body: str = ""
     encoding: str = "hex"
 
@@ -169,7 +169,11 @@ def decode_preview_raw(body: PreviewIn, _user: dict = Depends(user_dep)):
         raw = body_from_text(body.body, body.encoding)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return preview_tree(raw)
+    tree = preview_tree(raw)
+    from backend.bytefence.codec.endian_len_trap import assess_endian_trap, guard_brief
+
+    tree["endian_guard"] = guard_brief(assess_endian_trap(raw))
+    return tree
 
 
 @router.get("/perf/snapshot")

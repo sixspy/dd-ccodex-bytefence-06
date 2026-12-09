@@ -13,6 +13,7 @@ const { createApp } = window.Vue;
 
 const TOKEN_KEY = "fence_token";
 const PROFILE_KEY = "fence_profile";
+const ENDIAN_SAMPLE_CODE = "SMP-ENDIAN-LEN-06";
 
 if (!window.Vue) {
   document.getElementById("app").textContent = "页面没能载入界面库";
@@ -152,7 +153,7 @@ if (!window.Vue) {
         if (s.hex_preview) {
           this.chunkBody = s.hex_preview.replace(/\s/g, "");
         }
-        this.pendingText = `已载入样本 ${s.sample_code}`;
+        this.pendingText = `已载入样本 ${s.sample_code}${s.sample_code === ENDIAN_SAMPLE_CODE ? "（可到解码预览运行端序裁定）" : ""}`;
       },
       async sendChunk(payload) {
         if (!this.sessionCode) {
@@ -209,17 +210,46 @@ if (!window.Vue) {
         this.pendingText = result.ok ? "整包已写入正式册" : `拒写：${result.reason}`;
         await this.loadSession(this.sessionCode);
       },
+      async onEndianResolved() {
+        // 裁定入册后刷新正式册/隔离稿/看板，保证五个可见页面同账。
+        await this.loadSession(this.sessionCode);
+        try {
+          this.perf = await request("/api/fence/perf/snapshot", { token: this.token });
+          this.recordStats = await request("/api/fence/records/stats", { token: this.token });
+        } catch (_err) {
+          /* 看板刷新失败不阻断 */
+        }
+      },
       async fireCut(cut) {
         const path = cut.path;
-        const body = buildCutBody(cut.cut, this.sessionCode, this.streamId);
         const needAuth = cut.cut !== 15 || true;
         try {
+          let body;
+          if (cut.cut === 6) {
+            // 切口 6 坞按钮直接投喂固定陷阱样本并走“触发隔离”口径。
+            const smp = this.samples.find((s) => s.sample_code === ENDIAN_SAMPLE_CODE);
+            body = {
+              session_code: this.sessionCode,
+              hex_body: (smp && smp.hex_preview) || this.chunkBody || "424630320100",
+              action: "trigger",
+              sample_code: ENDIAN_SAMPLE_CODE,
+            };
+          } else {
+            body = buildCutBody(cut.cut, this.sessionCode, this.streamId);
+          }
           const res = await request(path, {
             method: "POST",
             body,
             token: needAuth ? this.token : undefined,
           });
-          this.pendingText = res.detail || "切口待写";
+          if (cut.cut === 6 && res && res.trap_detected) {
+            this.pendingText =
+              `bytefence-06 端序误读已拦截：确认窗 +${res.growth.window}、正式册 +${res.growth.official}、` +
+              `隔离草稿 #${(res.isolated && res.isolated.draft_id) || "—"}；请到「解码预览」完成裁定`;
+            await this.loadSession(this.sessionCode);
+          } else {
+            this.pendingText = res.detail || "切口待写";
+          }
         } catch (err) {
           this.error = err.message;
         }
@@ -271,8 +301,10 @@ if (!window.Vue) {
             :preview="preview"
             :chunk-body="chunkBody"
             :encoding="encoding"
+            :session-code="sessionCode"
             @run-preview="runPreview"
             @oneshot="oneshot"
+            @endian-resolved="onEndianResolved"
           />
           <official-registry
             v-show="view === 'official'"

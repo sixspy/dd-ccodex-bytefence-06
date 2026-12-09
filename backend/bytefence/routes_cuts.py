@@ -28,6 +28,11 @@ router = APIRouter(prefix="/api/fence", tags=["编解码空桩"])
 class SessionHexIn(BaseModel):
     session_code: str
     hex_body: str = ""
+    # 切口 6（bytefence-06）专用：动作/裁定/台账定位，其余切口忽略。
+    sample_code: str = ""
+    action: str = "trigger"
+    decision: str = "canonical-be"
+    case_id: int | None = None
 
 
 class SessionStreamIn(BaseModel):
@@ -89,7 +94,43 @@ def crc_misalign_route(body: SessionHexIn, user: dict = Depends(user_dep)):
 
 @router.post("/codec/endian-len/trap")
 def endian_trap_route(body: SessionHexIn, user: dict = Depends(user_dep)):
-    return _finish(trap_endian_len, body.session_code, body.hex_body, operator=user["display_name"])
+    try:
+        return _finish(
+            trap_endian_len,
+            body.session_code,
+            body.hex_body,
+            operator=user["display_name"],
+            action=body.action,
+            decision=body.decision,
+            sample_code=body.sample_code,
+            case_id=body.case_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/codec/endian-len/adjudicate")
+def endian_adjudicate_route(body: SessionHexIn, user: dict = Depends(user_dep)):
+    from backend.bytefence.codec.endian_len_trap import adjudicate_endian
+
+    try:
+        return _finish(
+            adjudicate_endian,
+            body.session_code,
+            operator=user["display_name"],
+            case_id=body.case_id,
+            hex_body=body.hex_body,
+            decision=body.decision,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/codec/endian-len/state")
+def endian_state_route(session_code: str, _user: dict = Depends(user_dep)):
+    from backend.bytefence.codec.endian_len_trap import endian_state
+
+    return _finish(endian_state, session_code)
 
 
 @router.post("/codec/overlap-regions/block")

@@ -96,6 +96,64 @@ CREATE INDEX IF NOT EXISTS idx_records_session ON official_records (session_code
 CREATE INDEX IF NOT EXISTS idx_drafts_session ON isolated_drafts (session_code, isolated_at);
 CREATE INDEX IF NOT EXISTS idx_reject_session ON ingest_rejects (session_code, rejected_at);
 CREATE INDEX IF NOT EXISTS idx_decode_open ON decode_sessions (status, opened_at);
+
+-- 切口 6（bytefence-06）：大小端长度误读治理台账与确认窗
+CREATE TABLE IF NOT EXISTS endian_trap_cases (
+  id INTEGER PRIMARY KEY,
+  session_code TEXT NOT NULL,
+  sample_code TEXT NOT NULL DEFAULT '',
+  frame_sha256 TEXT NOT NULL,
+  hex_body TEXT NOT NULL,
+  length_field_hex TEXT NOT NULL DEFAULT '',
+  len_be INTEGER NOT NULL DEFAULT 0,
+  len_le INTEGER NOT NULL DEFAULT 0,
+  trap_kind TEXT NOT NULL DEFAULT '',
+  verdict_json TEXT NOT NULL DEFAULT '{}',
+  status TEXT NOT NULL DEFAULT 'quarantined',
+  draft_id INTEGER,
+  reject_id INTEGER,
+  window_id INTEGER,
+  created_at TEXT NOT NULL,
+  adjudicated_at TEXT,
+  UNIQUE(session_code, frame_sha256)
+);
+
+CREATE TABLE IF NOT EXISTS endian_confirm_window (
+  id INTEGER PRIMARY KEY,
+  session_code TEXT NOT NULL,
+  case_id INTEGER,
+  frame_sha256 TEXT NOT NULL,
+  sample_code TEXT NOT NULL DEFAULT '',
+  endian TEXT NOT NULL DEFAULT 'big',
+  status TEXT NOT NULL DEFAULT 'confirmed',
+  fingerprint TEXT NOT NULL DEFAULT '',
+  normalized INTEGER NOT NULL DEFAULT 0,
+  record_ids_json TEXT NOT NULL DEFAULT '[]',
+  records_json TEXT NOT NULL DEFAULT '[]',
+  official_ids_json TEXT NOT NULL DEFAULT '[]',
+  replay_count INTEGER NOT NULL DEFAULT 0,
+  last_replay_ms REAL NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(session_code, frame_sha256)
+);
+
+CREATE TABLE IF NOT EXISTS endian_replay_log (
+  id INTEGER PRIMARY KEY,
+  session_code TEXT NOT NULL,
+  case_id INTEGER,
+  frame_sha256 TEXT NOT NULL,
+  path TEXT NOT NULL DEFAULT 'canonical-be',
+  replay_ms REAL NOT NULL,
+  budget_ms REAL NOT NULL,
+  within_budget INTEGER NOT NULL DEFAULT 1,
+  equivalent INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_endian_cases_session ON endian_trap_cases (session_code, created_at);
+CREATE INDEX IF NOT EXISTS idx_endian_window_session ON endian_confirm_window (session_code, updated_at);
+CREATE INDEX IF NOT EXISTS idx_endian_replay_session ON endian_replay_log (session_code, created_at);
 """
 
 
